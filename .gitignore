@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Raw unoptimized source videos at repo root (exceeds GitHub 100 MB limit;
+# optimized site videos live in public/videos/)
+/Vidoes/
+/Videos/
+
+# Environment & local OS files
+.env
+.env.*
+.DS_Store
+Thumbs.db
