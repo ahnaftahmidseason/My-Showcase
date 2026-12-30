@@ -2,8 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { StageAtmosphereGL, WorldTimelineState } from '../canvas/StageAtmosphereGL'
 import { EXTERNAL_LINKS, WORLD_CONFIG } from '../config/showcaseWorld'
 import { AnimePosterWall } from './AnimePosterWall'
-import { IridescentCursor } from './IridescentCursor'
 import { OrbitPortraitHero } from './OrbitPortraitHero'
+
+const STAGE_CURSOR_THEMES = [
+  'sunbeam',
+  'portfolio',
+  'prism',
+  'emerald',
+  'emerald',
+  'sunrise'
+] as const
 
 function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v))
@@ -104,7 +112,16 @@ export function MasterpieceShowcase() {
       '/scenes/orbit-card-mula-ai.webp',
       '/scenes/blue-prism-wide.webp',
       '/scenes/scene-5-next.webp',
-      '/scenes/cursor-pearl.png'
+      '/scenes/cursors/cursor-sunbeam-1x.png',
+      '/scenes/cursors/cursor-sunbeam-2x.png',
+      '/scenes/cursors/cursor-portfolio-1x.png',
+      '/scenes/cursors/cursor-portfolio-2x.png',
+      '/scenes/cursors/cursor-prism-1x.png',
+      '/scenes/cursors/cursor-prism-2x.png',
+      '/scenes/cursors/cursor-emerald-1x.png',
+      '/scenes/cursors/cursor-emerald-2x.png',
+      '/scenes/cursors/cursor-sunrise-1x.png',
+      '/scenes/cursors/cursor-sunrise-2x.png'
     ]
     preloadUrls.forEach((url) => {
       const img = new Image()
@@ -194,22 +211,14 @@ export function MasterpieceShowcase() {
   useEffect(() => {
     let targetProgress = 0
     let smoothProgress = 0
-    let targetMouseX = 0
-    let targetMouseY = 0
-    let smoothMouseX = 0
-    let smoothMouseY = 0
     let lastAct = 0
     let lastRatio = -1
+    let lastRenderedProgress = -1
 
     const readScroll = () => {
       const maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1)
       const ratio = clamp(window.scrollY / maxScroll, 0, 1)
       targetProgress = ratio * 5
-    }
-
-    const onPointer = (e: PointerEvent) => {
-      targetMouseX = (e.clientX / Math.max(window.innerWidth, 1)) * 2 - 1
-      targetMouseY = (e.clientY / Math.max(window.innerHeight, 1)) * 2 - 1
     }
 
     const onKey = (e: KeyboardEvent) => {
@@ -227,7 +236,6 @@ export function MasterpieceShowcase() {
 
     window.addEventListener('scroll', readScroll, { passive: true })
     window.addEventListener('resize', readScroll)
-    window.addEventListener('pointermove', onPointer, { passive: true })
     window.addEventListener('keydown', onKey)
 
     let rafId = 0
@@ -238,15 +246,18 @@ export function MasterpieceShowcase() {
       prev = now
 
       // Critically-damped butter-smooth cinema inertia (responsive start + velvet silky glide)
-      const lerp = 1 - Math.exp(-dt * 8.2)
+      const lerp = 1 - Math.exp(-dt * 8.4)
       smoothProgress += (targetProgress - smoothProgress) * lerp
       if (Math.abs(targetProgress - smoothProgress) < 0.00015) {
         smoothProgress = targetProgress
       }
 
-      const mLerp = 1 - Math.exp(-dt * 6.0)
-      smoothMouseX += (targetMouseX - smoothMouseX) * mLerp
-      smoothMouseY += (targetMouseY - smoothMouseY) * mLerp
+      // Skip ALL DOM mutations when settled at rest -> zero main-thread / compositor work on cursor move!
+      if (Math.abs(smoothProgress - lastRenderedProgress) < 0.00005) {
+        rafId = requestAnimationFrame(tick)
+        return
+      }
+      lastRenderedProgress = smoothProgress
 
       const seg = Math.min(4, Math.floor(clamp(smoothProgress, 0, 5)))
       const local = smoothProgress >= 5 ? 1 : smoothProgress - seg
@@ -258,8 +269,6 @@ export function MasterpieceShowcase() {
       timelineRef.current.progress = smoothProgress
       timelineRef.current.seg = seg
       timelineRef.current.transT = transT
-      timelineRef.current.mouseX = smoothMouseX
-      timelineRef.current.mouseY = smoothMouseY
       timelineRef.current.activeStage = dominant
 
       if (dominant !== lastAct) {
@@ -301,9 +310,6 @@ export function MasterpieceShowcase() {
         }
       }
 
-      const mx = smoothMouseX * -7
-      const my = smoothMouseY * -5
-
       for (let i = 0; i < 6; i++) {
         const el = stageRefs.current[i]
         const rig = rigRefs.current[i]
@@ -329,7 +335,7 @@ export function MasterpieceShowcase() {
         let zIndex = isIn ? 6 : 2
         let opacity = 1
         let clipPath = 'none'
-        let rigTransform = `translate3d(${mx.toFixed(1)}px, ${my.toFixed(1)}px, 0)`
+        let rigTransform = 'none'
         let rigOrigin = '50% 50%'
 
         if (isOut && transT > 0.001) {
@@ -339,18 +345,18 @@ export function MasterpieceShowcase() {
           } else if (seg === 1) {
             opacity = clamp(1 - smoothstep(0.25, 0.85, transT), 0, 1)
             if (vFrame) {
-              vFrame.style.transform = `perspective(1400px) scale(${(1 - e * 0.14).toFixed(4)}) translate3d(0, ${(-28 * e).toFixed(1)}px, 0)`
+              vFrame.style.transform = `scale(${(1 - e * 0.14).toFixed(4)}) translate3d(0, ${(-28 * e).toFixed(1)}px, 0)`
             }
           } else if (seg === 2) {
             // Dolly zoom straight into the glowing 21:9 prism visor lens!
             rigOrigin = '47% 49%'
             const zoom = 1 + Math.pow(transT, 1.85) * 4.4
-            rigTransform = `translate3d(${mx.toFixed(1)}px, ${my.toFixed(1)}px, 0) scale(${zoom.toFixed(4)})`
+            rigTransform = `scale(${zoom.toFixed(4)})`
             opacity = clamp(1 - smoothstep(0.58, 0.98, transT), 0, 1)
           } else if (seg === 3) {
             opacity = clamp(1 - smoothstep(0.32, 0.88, transT), 0, 1)
             if (vFrame) {
-              vFrame.style.transform = `perspective(1400px) scale(${(1 - e * 0.12).toFixed(4)})`
+              vFrame.style.transform = `scale(${(1 - e * 0.12).toFixed(4)})`
             }
           } else if (seg === 4) {
             opacity = clamp(1 - smoothstep(0.35, 0.92, transT), 0, 1)
@@ -362,10 +368,11 @@ export function MasterpieceShowcase() {
             opacity = smoothstep(0.28, 0.78, transT)
             const vScale = 0.74 + e * 0.26
             if (vFrame) {
+              // At rest, keep transform: 'none' so Chromium promotes <video> to DirectComposition hardware overlay!
               vFrame.style.transform =
                 transT >= 0.99
-                  ? `perspective(1400px) rotateY(${(smoothMouseX * 2.2).toFixed(2)}deg) rotateX(${(-smoothMouseY * 1.6).toFixed(2)}deg)`
-                  : `perspective(1400px) scale(${vScale.toFixed(4)}) translate3d(0, ${((1 - e) * 34).toFixed(1)}px, 0)`
+                  ? 'none'
+                  : `scale(${vScale.toFixed(4)}) translate3d(0, ${((1 - e) * 34).toFixed(1)}px, 0)`
             }
           } else if (seg === 1) {
             const cut = (1 - e) * 100
@@ -375,20 +382,14 @@ export function MasterpieceShowcase() {
                 : `polygon(${cut.toFixed(1)}% 0%, 100% 0%, 100% 100%, ${Math.max(0, cut - 18).toFixed(1)}% 100%)`
             opacity = smoothstep(0.05, 0.35, transT)
             const settle = 1 + (1 - e) * 0.08
-            rigTransform =
-              transT >= 0.995
-                ? `translate3d(${mx.toFixed(1)}px, ${my.toFixed(1)}px, 0)`
-                : `translate3d(${mx.toFixed(1)}px, ${my.toFixed(1)}px, 0) scale(${settle.toFixed(4)})`
+            rigTransform = transT >= 0.995 ? 'none' : `scale(${settle.toFixed(4)})`
           } else if (seg === 2) {
             const rad = Math.pow(transT, 1.18) * 128
             clipPath = transT >= 0.995 ? 'none' : `circle(${rad.toFixed(2)}% at 47% 49%)`
             opacity = smoothstep(0.14, 0.56, transT)
             const vScale = 0.78 + e * 0.22
             if (vFrame) {
-              vFrame.style.transform =
-                transT >= 0.99
-                  ? `perspective(1400px) rotateY(${(smoothMouseX * 2.2).toFixed(2)}deg) rotateX(${(-smoothMouseY * 1.6).toFixed(2)}deg)`
-                  : `perspective(1400px) scale(${vScale.toFixed(4)})`
+              vFrame.style.transform = transT >= 0.99 ? 'none' : `scale(${vScale.toFixed(4)})`
             }
           } else if (seg === 3) {
             // Curved 3D Anime Poster Wall sweeps in cleanly from right-to-left aperture!
@@ -401,13 +402,10 @@ export function MasterpieceShowcase() {
             clipPath = transT >= 0.995 ? 'none' : `circle(${rad.toFixed(2)}% at 50% 45%)`
             opacity = smoothstep(0.10, 0.48, transT)
             const settle = 1 + (1 - e) * 0.08
-            rigTransform =
-              transT >= 0.995
-                ? `translate3d(${mx.toFixed(1)}px, ${my.toFixed(1)}px, 0)`
-                : `translate3d(${mx.toFixed(1)}px, ${my.toFixed(1)}px, 0) scale(${settle.toFixed(4)})`
+            rigTransform = transT >= 0.995 ? 'none' : `scale(${settle.toFixed(4)})`
           }
         } else if (vFrame) {
-          vFrame.style.transform = `perspective(1400px) rotateY(${(smoothMouseX * 2.2).toFixed(2)}deg) rotateX(${(-smoothMouseY * 1.6).toFixed(2)}deg)`
+          vFrame.style.transform = 'none'
         }
 
         el.style.zIndex = String(zIndex)
@@ -478,18 +476,18 @@ export function MasterpieceShowcase() {
       cancelAnimationFrame(rafId)
       window.removeEventListener('scroll', readScroll)
       window.removeEventListener('resize', readScroll)
-      window.removeEventListener('pointermove', onPointer)
       window.removeEventListener('keydown', onKey)
     }
   }, [jumpToStage, playWithPreferredAudio])
 
   const headerTone = WORLD_CONFIG.stageTones[activeStage] ?? 'ink'
-  // Hide top navigation & right progress spine completely while either Video Cinema is playing!
-  const hideChromeForVideo = activeStage === 1 || activeStage === 3
+  const cursorTheme = STAGE_CURSOR_THEMES[activeStage] ?? STAGE_CURSOR_THEMES[0]
+  // Hide top navigation (ORIGIN..NEXT) & right progress spine during Video 1, Video 2, AND Finale Stage 5!
+  const hideTopChrome = activeStage === 1 || activeStage === 3 || activeStage === 5
 
   return (
     <div
-      className={`world-root ${entered ? 'is-ready' : ''} chrome-${headerTone} ${hideChromeForVideo ? 'is-video-focus' : ''}`}
+      className={`world-root ${entered ? 'is-ready' : ''} chrome-${headerTone} stage-cursor-${cursorTheme} ${hideTopChrome ? 'is-video-focus' : ''}`}
     >
       <div className="world-scroll-spacer" aria-hidden="true" />
 
@@ -663,7 +661,7 @@ export function MasterpieceShowcase() {
           className="stage-panel stage-poster-wall"
           aria-hidden={activeStage !== 4}
         >
-          <AnimePosterWall active={activeStage === 4 || activeStage === 3 || activeStage === 5} />
+          <AnimePosterWall active={activeStage === 4} />
         </section>
 
         {/* STAGE 5: Sky & Cloud Hand Finale (ZERO particles, bold top-notch display typography) */}
@@ -699,9 +697,6 @@ export function MasterpieceShowcase() {
                 <span>The Next Season</span>
                 <span className="headline-stroke-dark">Begins With You</span>
               </h2>
-              <p className="bold-sub sub-dark">
-                Collaborate create or step into both worlds
-              </p>
 
               <div className="bold-actions">
                 <a
@@ -778,8 +773,6 @@ export function MasterpieceShowcase() {
             ))}
           </div>
         </aside>
-        {/* Custom Theme-Adaptive 3D Iridescent Pearl-Glass Pointer */}
-        <IridescentCursor activeStage={activeStage} />
       </div>
     </div>
   )

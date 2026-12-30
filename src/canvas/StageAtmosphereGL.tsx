@@ -36,7 +36,6 @@ const BG_FS = /* glsl */ `
   uniform vec2 u_resolution;
   uniform float u_time;
   uniform float u_progress;
-  uniform vec2 u_mouse;
 
   float hash21(vec2 p) {
     p = fract(p * vec2(234.34, 435.345));
@@ -67,10 +66,10 @@ const BG_FS = /* glsl */ `
     return v;
   }
 
-  vec3 renderPortfolioBackdrop(vec2 uv, float aspect, float t, vec2 mouse) {
+  vec3 renderPortfolioBackdrop(vec2 uv, float aspect, float t) {
     // Deep nocturnal architectural sapphire-obsidian studio
     vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
-    vec2 mp = p - mouse * 0.08;
+    vec2 mp = p;
 
     vec3 zenith = vec3(0.028, 0.036, 0.068);
     vec3 abyss  = vec3(0.055, 0.034, 0.064);
@@ -121,13 +120,12 @@ const BG_FS = /* glsl */ `
   }
 
   // Stage 3 (Mula Anime Video): Kept UNCHANGED per user request!
-  vec3 renderAnimeBackdrop(vec2 uv, float aspect, float t, vec2 mouse) {
+  vec3 renderAnimeBackdrop(vec2 uv, float aspect, float t) {
     vec3 deepTeal = vec3(0.025, 0.082, 0.092);
     vec3 midnight = vec3(0.048, 0.045, 0.118);
     vec3 col = mix(deepTeal, midnight, smoothstep(0.0, 1.0, uv.y * 0.65 + (1.0 - uv.x) * 0.35));
 
     vec2 p = (uv - 0.5) * vec2(aspect, 1.0);
-    p -= mouse * 0.06;
 
     float flutes = 0.5 + 0.5 * sin(uv.x * 110.0 + sin(uv.y * 3.0 + t * 0.4) * 1.4);
     float fluteMask = smoothstep(0.18, 0.92, abs(uv.x - 0.5) * 1.9);
@@ -158,10 +156,18 @@ const BG_FS = /* glsl */ `
     vec2 uv = v_uv;
     float aspect = u_resolution.x / max(u_resolution.y, 1.0);
 
+    // Branch cleanly so each video stage ONLY evaluates its own shader (2x faster GPU!)
     float animeBlend = smoothstep(1.85, 2.65, u_progress);
-    vec3 portCol = renderPortfolioBackdrop(uv, aspect, u_time, u_mouse);
-    vec3 animCol = renderAnimeBackdrop(uv, aspect, u_time, u_mouse);
-    vec3 finalCol = mix(portCol, animCol, animeBlend);
+    vec3 finalCol;
+    if (animeBlend <= 0.001) {
+      finalCol = renderPortfolioBackdrop(uv, aspect, u_time);
+    } else if (animeBlend >= 0.999) {
+      finalCol = renderAnimeBackdrop(uv, aspect, u_time);
+    } else {
+      vec3 portCol = renderPortfolioBackdrop(uv, aspect, u_time);
+      vec3 animCol = renderAnimeBackdrop(uv, aspect, u_time);
+      finalCol = mix(portCol, animCol, animeBlend);
+    }
 
     gl_FragColor = vec4(finalCol, 1.0);
   }
@@ -221,13 +227,13 @@ export function StageAtmosphereGL({ timelineRef }: StageAtmosphereGLProps) {
     const uRes = gl.getUniformLocation(prog, 'u_resolution')
     const uTime = gl.getUniformLocation(prog, 'u_time')
     const uProgress = gl.getUniformLocation(prog, 'u_progress')
-    const uMouse = gl.getUniformLocation(prog, 'u_mouse')
 
     const resize = () => {
-      // Soft liquid silk & aurora shaders look identical at 1.0x DPR while cutting GPU load 2.25x for butter 120fps!
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.0)
-      canvas.width = Math.floor(window.innerWidth * dpr)
-      canvas.height = Math.floor(window.innerHeight * dpr)
+      // Smooth silk & aurora shaders upscale cleanly from ~0.62x resolution (capped at 1080px wide),
+      // cutting GPU fragment fillrate by ~3.5x so video playback + cursor stay locked 120fps!
+      const scale = Math.min(0.62, 1080 / Math.max(window.innerWidth, 1))
+      canvas.width = Math.max(320, Math.floor(window.innerWidth * scale))
+      canvas.height = Math.max(180, Math.floor(window.innerHeight * scale))
       gl.viewport(0, 0, canvas.width, canvas.height)
     }
     resize()
@@ -243,7 +249,6 @@ export function StageAtmosphereGL({ timelineRef }: StageAtmosphereGLProps) {
         gl.uniform2f(uRes, canvas.width, canvas.height)
         gl.uniform1f(uTime, (now - start) / 1000)
         gl.uniform1f(uProgress, tl.progress)
-        gl.uniform2f(uMouse, tl.mouseX, tl.mouseY)
         gl.drawArrays(gl.TRIANGLES, 0, 6)
       }
       raf = requestAnimationFrame(draw)

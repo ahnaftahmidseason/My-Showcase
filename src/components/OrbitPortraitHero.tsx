@@ -36,6 +36,16 @@ export function OrbitPortraitHero({ timelineRef, onJumpStage }: OrbitPortraitHer
   useEffect(() => {
     let rafId = 0
     const start = performance.now()
+    let vw = window.innerWidth
+    let vh = window.innerHeight
+    let lastPortraitKey = ''
+
+    const onResize = () => {
+      vw = window.innerWidth
+      vh = window.innerHeight
+      lastPortraitKey = ''
+    }
+    window.addEventListener('resize', onResize, { passive: true })
 
     const animate = (now: number) => {
       const elapsed = (now - start) / 1000
@@ -51,43 +61,41 @@ export function OrbitPortraitHero({ timelineRef, onJumpStage }: OrbitPortraitHer
         const divePhase = smoothstep(0.58, 0.98, p)
         const diveEase = divePhase * divePhase * (3 - 2 * divePhase)
 
-        const idleBreath = Math.sin(elapsed * 0.45) * 2.4 * (1 - divePhase)
+        const idleBreath = Math.sin(elapsed * 0.45) * 2.2 * (1 - divePhase)
         const spinDeg = orbitPhase * 312 + idleBreath
 
-        const vw = window.innerWidth
-        const vh = window.innerHeight
         const radiusX = clamp(vw * 0.34, 210, 500)
         const radiusY = clamp(vh * 0.058, 28, 56)
 
-        // Keep background sunbeam & head-mask locked to IDENTICAL transform so 0.0px mismatch ever!
-        const px = tl.mouseX * -7
-        const py = tl.mouseY * -4
-        const portraitScale = 1 + diveEase * 0.24
-        const portraitOp = clamp(1 - smoothstep(0.62, 0.96, p), 0, 1)
-        const sharedTransform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(${portraitScale.toFixed(4)})`
+        // Dirty-check heavy 2000x855 portrait & guide-ring layers so they do ZERO DOM writes at rest!
+        const portraitKey = p.toFixed(4)
+        if (portraitKey !== lastPortraitKey) {
+          lastPortraitKey = portraitKey
+          const portraitScale = 1 + diveEase * 0.24
+          const portraitOp = clamp(1 - smoothstep(0.62, 0.96, p), 0, 1)
+          const sharedTransform =
+            diveEase > 0.0005 ? `scale(${portraitScale.toFixed(4)})` : 'none'
 
-        if (bgLayerRef.current) {
-          bgLayerRef.current.style.transform = sharedTransform
-          bgLayerRef.current.style.opacity = portraitOp.toFixed(3)
-        }
-        if (headLayerRef.current) {
-          headLayerRef.current.style.transform = sharedTransform
-          headLayerRef.current.style.opacity = portraitOp.toFixed(3)
-        }
+          if (bgLayerRef.current) {
+            bgLayerRef.current.style.transform = sharedTransform
+            bgLayerRef.current.style.opacity = portraitOp.toFixed(3)
+          }
+          if (headLayerRef.current) {
+            headLayerRef.current.style.transform = sharedTransform
+            headLayerRef.current.style.opacity = portraitOp.toFixed(3)
+          }
 
-        const ringAlpha = clamp(1 - diveEase * 1.7, 0, 1)
-        const ringTransform = `translate3d(${(tl.mouseX * -5).toFixed(1)}px, ${(tl.mouseY * -3).toFixed(1)}px, 0) rotate(${(-4 + tl.mouseX * 1.4).toFixed(2)}deg)`
-        if (ringBackRef.current) {
-          ringBackRef.current.style.opacity = (ringAlpha * 0.5).toFixed(3)
-          ringBackRef.current.style.transform = ringTransform
-        }
-        if (ringFrontRef.current) {
-          ringFrontRef.current.style.opacity = (ringAlpha * 0.65).toFixed(3)
-          ringFrontRef.current.style.transform = ringTransform
-        }
+          const ringAlpha = clamp(1 - diveEase * 1.7, 0, 1)
+          if (ringBackRef.current) {
+            ringBackRef.current.style.opacity = (ringAlpha * 0.5).toFixed(3)
+          }
+          if (ringFrontRef.current) {
+            ringFrontRef.current.style.opacity = (ringAlpha * 0.65).toFixed(3)
+          }
 
-        if (chromeRef.current) {
-          chromeRef.current.style.opacity = clamp(1 - p * 3.4, 0, 1).toFixed(3)
+          if (chromeRef.current) {
+            chromeRef.current.style.opacity = clamp(1 - p * 3.4, 0, 1).toFixed(3)
+          }
         }
 
         const cards = WORLD_CONFIG.orbitCards
@@ -102,15 +110,14 @@ export function OrbitPortraitHero({ timelineRef, onJumpStage }: OrbitPortraitHer
           const sinA = Math.sin(rad)
 
           const isPortfolio = card.id === 'portfolio'
-          const floatBob = Math.sin(elapsed * 1.25 + i * 1.55) * 4.5 * (1 - divePhase)
+          const floatBob = Math.sin(elapsed * 1.2 + i * 1.55) * 4.0 * (1 - divePhase)
 
-          let x = cosA * radiusX + tl.mouseX * (sinA * 14)
-          let y = sinA * radiusY + card.yOffset * (vw < 768 ? 0.55 : 1.0) + floatBob + tl.mouseY * (sinA * 7)
+          let x = cosA * radiusX
+          let y = sinA * radiusY + card.yOffset * (vw < 768 ? 0.55 : 1.0) + floatBob
           let scale = 0.72 + (sinA + 1) * 0.19 // 0.72 far back -> 1.10 dead front
           let rotY = -cosA * 46
           let rotZ = -cosA * 3.4
-          let blurPx = sinA < -0.05 ? Math.abs(sinA) * 2.0 : 0
-          let opacity = 0.42 + (sinA + 1) * 0.29
+          let opacity = 0.44 + (sinA + 1) * 0.28
           // True 3D Z-occlusion split: z=4..8 BEHIND head cutout (z=10), z=14..22 IN FRONT of face!
           let zIndex = sinA >= 0 ? Math.round(14 + sinA * 8) : Math.round(4 + (sinA + 1) * 4)
 
@@ -121,7 +128,6 @@ export function OrbitPortraitHero({ timelineRef, onJumpStage }: OrbitPortraitHer
               y *= 1 - diveEase
               rotY *= 1 - diveEase
               rotZ *= 1 - diveEase
-              blurPx = 0
               // Smooth dramatic zoom physically stepping INSIDE the yellow TV Portfolio card!
               scale = scale * (1 - diveEase) + (1.14 + Math.pow(diveEase, 1.5) * 5.8) * diveEase
               zIndex = 26
@@ -132,19 +138,13 @@ export function OrbitPortraitHero({ timelineRef, onJumpStage }: OrbitPortraitHer
             x *= scatter
             y *= scatter
             opacity *= clamp(1 - diveEase * 1.9, 0, 1)
-            blurPx += diveEase * 5
           }
 
+          // Pure GPU-composited transform + opacity only (ZERO per-frame filter blur / CSS var repaints!)
           el.style.zIndex = String(zIndex)
           el.style.opacity = opacity.toFixed(3)
-          el.style.filter = blurPx > 0.12 ? `blur(${blurPx.toFixed(2)}px)` : 'none'
           el.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) perspective(1150px) rotateY(${rotY.toFixed(2)}deg) rotateZ(${rotZ.toFixed(2)}deg) scale(${scale.toFixed(4)})`
           el.style.pointerEvents = sinA > 0.05 && divePhase < 0.25 ? 'auto' : 'none'
-
-          if (isPortfolio) {
-            const focus = smoothstep(0.42, 0.95, sinA) * (1 - divePhase * 0.45)
-            el.style.setProperty('--card-focus', focus.toFixed(3))
-          }
         }
       }
 
@@ -152,7 +152,10 @@ export function OrbitPortraitHero({ timelineRef, onJumpStage }: OrbitPortraitHer
     }
 
     rafId = requestAnimationFrame(animate)
-    return () => cancelAnimationFrame(rafId)
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener('resize', onResize)
+    }
   }, [timelineRef])
 
   return (

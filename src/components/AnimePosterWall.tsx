@@ -43,7 +43,7 @@ export function AnimePosterWall({ active }: AnimePosterWallProps) {
                       src={poster.src}
                       alt={poster.title}
                       className="poster-img"
-                      loading="lazy"
+                      loading="eager"
                       decoding="async"
                     />
                     <div className="poster-rim" aria-hidden="true" />
