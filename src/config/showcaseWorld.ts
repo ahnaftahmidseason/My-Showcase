@@ -15,7 +15,7 @@ export interface AnimePosterItem {
 
 export const EXTERNAL_LINKS = {
   portfolio: 'https://ahnaftahmidseason.vercel.app/',
-  mulaAnime: 'https://ahnaftahmidseason.github.io/Mula-Anime/index.html'
+  mulaAnime: 'https://mula-anime.github.io/MulaAnime/index.html'
 } as const
 
 export const REAL_ANIME_POSTERS: AnimePosterItem[] = [
